@@ -12,4 +12,9 @@
  * Returns 1 = OK, 0 = no answer (timeout). */
 uint8_t can1_enter_init(void);
 
+/* Write the bit timing (500 kbit/s) and the mode into CAN_BTR.
+ * Must be called in init mode.
+ * Returns 1 if BTR reads back the expected value, 0 otherwise. */
+uint8_t can1_set_bit_timing(void);
+
 #endif /* CAN_H */

@@ -1,6 +1,7 @@
 /* ============================================================
  * main.c  —  stm32_ecu (Vehicle ECU of the CAN network)
- * C1.1: CAN1 enters setup mode. Green = OK, red = no answer.
+ * C1.2: CAN1 setup mode + bit timing 500 kbit/s.
+ * Green = both OK, red = a step failed.
  * ============================================================ */
 
 #include <stdint.h>
@@ -9,17 +10,25 @@
 
 int main(void)
 {
+    uint8_t ok = 0U;
+
     /* 1. LEDs + button */
     board_init();
 
-    /* 2. CAN1 -> setup mode, show the result on the LEDs */
+    /* 2. CAN1 -> setup mode, then bit timing */
     if (can1_enter_init() == 1U)
     {
-        board_led_on(LED_GREEN);    /* CAN1 answered: in setup mode */
+        ok = can1_set_bit_timing();
+    }
+
+    /* 3. Show the result */
+    if (ok == 1U)
+    {
+        board_led_on(LED_GREEN);    /* setup mode + BTR accepted */
     }
     else
     {
-        board_led_on(LED_RED);      /* CAN1 never answered          */
+        board_led_on(LED_RED);      /* something failed          */
     }
 
     for (;;)

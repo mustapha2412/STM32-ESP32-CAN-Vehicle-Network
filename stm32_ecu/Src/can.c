@@ -1,18 +1,10 @@
-/*
- * can.c
- *
- *  Created on: Dec 11, 2026
- *      Author: USER
- */
-
-
 /* ============================================================
  * can.c
  * CAN1 (bxCAN) driver. Registers: RM0090 chapter 32.
  * ============================================================ */
 
 #include "stm32f407xx.h"   /* registers: RCC, CAN1 */
-#include "ecu_config.h"    /* CAN_INIT_TIMEOUT      */
+#include "ecu_config.h"    /* CAN settings          */
 #include "can.h"
 
 uint8_t can1_enter_init(void)
@@ -40,4 +32,27 @@ uint8_t can1_enter_init(void)
     }
 
     return result;
+}
+
+uint8_t can1_set_bit_timing(void)
+{
+    uint32_t btr = 0U;
+
+    /* 1. Build the value: register field = real value - 1 */
+    btr |= ((CAN_PRESCALER - 1U) << 0);    /* BRP, bits 9:0   */
+    btr |= ((CAN_BS1_TQ    - 1U) << 16);   /* TS1, bits 19:16 */
+    btr |= ((CAN_BS2_TQ    - 1U) << 20);   /* TS2, bits 22:20 */
+    btr |= ((CAN_SJW_TQ    - 1U) << 24);   /* SJW, bits 25:24 */
+
+    if (CAN_SILENT_LOOPBACK == 1U)
+    {
+        btr |= (1U << 30);                 /* LBKM: loopback  */
+        btr |= (1U << 31);                 /* SILM: silent    */
+    }
+
+    /* 2. Write it (only works in init mode) */
+    CAN1->BTR = btr;
+
+    /* 3. Read it back: did the controller accept it? */
+    return (CAN1->BTR == btr) ? 1U : 0U;
 }
