@@ -1,0 +1,10 @@
+# CubeIDE workspace data (the repo folder is also the workspace)
+.metadata/
+
+# CubeIDE build output
+**/Debug/
+**/Release/
+
+# ESP32 / PlatformIO (week 2)
+**/.pio/
+**/include/secrets.h
