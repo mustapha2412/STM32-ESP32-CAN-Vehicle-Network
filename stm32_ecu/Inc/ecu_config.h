@@ -8,6 +8,7 @@
 
 /* ---- CAN ---- */
 #define CAN_INIT_TIMEOUT   100000UL   /* loop count before giving up (a few ms) */
+#define CAN_TX_TIMEOUT     100000UL   /* loop count to wait for "sent"          */
 
 /* Bit timing for 500 kbit/s with APB1 = 16 MHz (HSI).
  * Real values here; can.c writes (value - 1) into CAN_BTR.

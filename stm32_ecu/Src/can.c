@@ -1,11 +1,37 @@
 /* ============================================================
  * can.c
  * CAN1 (bxCAN) driver. Registers: RM0090 chapter 32.
+ * Pins: PD0 = CAN1_RX, PD1 = CAN1_TX (AF9, DS8626 Table 9).
  * ============================================================ */
 
-#include "stm32f407xx.h"   /* registers: RCC, CAN1 */
-#include "ecu_config.h"    /* CAN settings          */
+#include "stm32f407xx.h"   /* registers: RCC, GPIOD, CAN1 */
+#include "ecu_config.h"    /* CAN settings                 */
 #include "can.h"
+
+/* ---------- private ---------- */
+
+/* Connect CAN1 to PD0 (RX) and PD1 (TX).
+ * RX gets a pull-up so it reads 1 ("silent bus") when nothing drives it. */
+static void can1_pins_init(void)
+{
+    /* 1. GPIOD clock on (RCC_AHB1ENR bit 3) */
+    RCC->AHB1ENR |= (1U << 3);
+
+    /* 2. PD0 and PD1 in alternate function mode: MODER = 10
+     *    PD0 -> bits 1:0, PD1 -> bits 3:2 */
+    GPIOD->MODER &= ~((3U << 0) | (3U << 2));
+    GPIOD->MODER |=   (2U << 0) | (2U << 2);
+
+    /* 3. Choose AF9 (CAN1) in AFRL: PD0 -> bits 3:0, PD1 -> bits 7:4 */
+    GPIOD->AFR[0] &= ~((0xFU << 0) | (0xFU << 4));
+    GPIOD->AFR[0] |=   (9U << 0) | (9U << 4);
+
+    /* 4. Pull-up on PD0 (RX): PUPDR bits 1:0 = 01 */
+    GPIOD->PUPDR &= ~(3U << 0);
+    GPIOD->PUPDR |=  (1U << 0);
+}
+
+/* ---------- public ---------- */
 
 uint8_t can1_enter_init(void)
 {
@@ -15,11 +41,14 @@ uint8_t can1_enter_init(void)
     /* 1. Power: CAN1 clock on (RCC_APB1ENR bit 25) */
     RCC->APB1ENR |= (1U << 25);
 
-    /* 2. Ask: wake up (SLEEP = 0) and go to setup mode (INRQ = 1) */
+    /* 2. Pins: PD0 = RX (pull-up), PD1 = TX */
+    can1_pins_init();
+
+    /* 3. Ask: wake up (SLEEP = 0) and go to setup mode (INRQ = 1) */
     CAN1->MCR &= ~(1U << 1);    /* SLEEP = 0 */
     CAN1->MCR |=  (1U << 0);    /* INRQ  = 1 */
 
-    /* 3. Wait for the answer in MSR: INAK = 1 and SLAK = 0 */
+    /* 4. Wait for the answer in MSR: INAK = 1 and SLAK = 0 */
     while ((((CAN1->MSR & (1U << 0)) == 0U) ||     /* not in setup yet */
             ((CAN1->MSR & (1U << 1)) != 0U)) &&    /* still asleep     */
            (result == 1U))
@@ -104,7 +133,8 @@ uint8_t can1_start(void)
     CAN1->MCR &= ~(1U << 0);
 
     /* 2. Wait for the answer: INAK = 0 (setup mode left).
-     *    The controller first waits for a quiet bus (11 recessive bits). */
+     *    The controller first waits for a quiet bus (11 recessive bits
+     *    seen on RX) -> RX must read 1, hence the pull-up on PD0. */
     while (((CAN1->MSR & (1U << 0)) != 0U) && (result == 1U))
     {
         timeout--;
@@ -112,6 +142,70 @@ uint8_t can1_start(void)
         {
             result = 0U;        /* still in setup mode -> give up */
         }
+    }
+
+    return result;
+}
+
+uint8_t can1_send(const can_msg_t *msg)
+{
+    uint32_t timeout = CAN_TX_TIMEOUT;
+    uint8_t  result  = 1U;
+    uint8_t  b[8]    = {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+    uint8_t  i;
+
+    /* 0. Check the message: 11-bit ID, at most 8 bytes */
+    if ((msg->id > 0x7FFU) || (msg->len > 8U))
+    {
+        result = 0U;
+    }
+
+    /* 1. Is mailbox 0 empty? (CAN_TSR bit 26 TME0 = 1) */
+    if ((result == 1U) && ((CAN1->TSR & (1U << 26)) == 0U))
+    {
+        result = 0U;                    /* busy -> don't overwrite it */
+    }
+
+    if (result == 1U)
+    {
+        /* 2a. ID at bits 31:21, IDE = 0 (standard), RTR = 0 (data),
+         *     TXRQ = 0 for now (we ring the bell at the end)          */
+        CAN1->sTxMailBox[0].TIR = ((uint32_t)msg->id << 21);
+
+        /* 2b. Length: DLC bits 3:0 */
+        CAN1->sTxMailBox[0].TDTR = (uint32_t)msg->len;
+
+        /* 2c. Data: copy the used bytes, unused ones stay 0 */
+        for (i = 0U; i < msg->len; i++)
+        {
+            b[i] = msg->data[i];
+        }
+        CAN1->sTxMailBox[0].TDLR = ((uint32_t)b[3] << 24) | ((uint32_t)b[2] << 16) |
+                                   ((uint32_t)b[1] << 8)  |  (uint32_t)b[0];
+        CAN1->sTxMailBox[0].TDHR = ((uint32_t)b[7] << 24) | ((uint32_t)b[6] << 16) |
+                                   ((uint32_t)b[5] << 8)  |  (uint32_t)b[4];
+
+        /* 3. Ring the bell: TXRQ = 1 (TI0R bit 0) -> send now */
+        CAN1->sTxMailBox[0].TIR |= (1U << 0);
+
+        /* 4. Wait for the receipt: RQCP0 = 1 (TSR bit 0) */
+        while (((CAN1->TSR & (1U << 0)) == 0U) && (result == 1U))
+        {
+            timeout--;
+            if (timeout == 0U)
+            {
+                result = 0U;            /* never finished */
+            }
+        }
+
+        /* 5. Finished: was it OK? (TXOK0 = TSR bit 1) */
+        if ((result == 1U) && ((CAN1->TSR & (1U << 1)) == 0U))
+        {
+            result = 0U;                /* finished, but with an error */
+        }
+
+        /* 6. Clear the receipt: write 1 to RQCP0 (write 1 to clear) */
+        CAN1->TSR = (1U << 0);
     }
 
     return result;

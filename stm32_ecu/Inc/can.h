@@ -8,6 +8,14 @@
 
 #include <stdint.h>
 
+/* One CAN message: ID + length + up to 8 data bytes */
+typedef struct
+{
+    uint16_t id;        /* 11-bit ID (0x000 - 0x7FF)    */
+    uint8_t  len;       /* number of data bytes (0 - 8) */
+    uint8_t  data[8];   /* the data bytes               */
+} can_msg_t;
+
 /* Power CAN1, wake it up and put it in initialization (setup) mode.
  * Returns 1 = OK, 0 = no answer (timeout). */
 uint8_t can1_enter_init(void);
@@ -24,5 +32,9 @@ uint8_t can1_filter_accept_all(void);
 /* Leave init mode: the controller starts sending/receiving.
  * Returns 1 = OK (INAK = 0), 0 = timeout. */
 uint8_t can1_start(void);
+
+/* Send one message with TX mailbox 0 and wait until it is sent.
+ * Returns 1 = sent OK, 0 = bad message, mailbox busy, timeout or error. */
+uint8_t can1_send(const can_msg_t *msg);
 
 #endif /* CAN_H */
