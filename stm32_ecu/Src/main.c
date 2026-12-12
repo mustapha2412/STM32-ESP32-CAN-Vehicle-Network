@@ -1,17 +1,21 @@
 /* ============================================================
  * main.c  —  stm32_ecu (Vehicle ECU of the CAN network)
- * C1.4c: send one message, read it back from FIFO 0, compare.
+ * C1.4: loopback test with CAN_TEST_FRAMES (1000) messages.
  *   orange = setup OK
- *   green  = message sent OK
- *   blue   = received, identical, and FIFO 0 empty afterwards
- *   red    = something failed
- *   Success = orange + green + blue
+ *   green  = all messages came back identical
+ *   red    = setup failed, or at least one error
+ *   Live Expressions: g_sent, g_ok, g_errors
  * ============================================================ */
 
 #include <stdint.h>
-#include "ecu_config.h"    /* CAN_RX_TIMEOUT       */
-#include "board.h"         /* LEDs and blue button */
-#include "can.h"           /* CAN1 driver          */
+#include "ecu_config.h"    /* CAN_RX_TIMEOUT, CAN_TEST_FRAMES */
+#include "board.h"         /* LEDs and blue button             */
+#include "can.h"           /* CAN1 driver                      */
+
+/* Test counters: volatile -> the debugger always sees the real value */
+static volatile uint32_t g_sent   = 0U;   /* messages sent OK            */
+static volatile uint32_t g_ok     = 0U;   /* received back identical     */
+static volatile uint32_t g_errors = 0U;   /* send, receive or compare failed */
 
 /* Returns 1 if both messages have the same ID, length and data bytes. */
 static uint8_t msg_equal(const can_msg_t *a, const can_msg_t *b)
@@ -37,16 +41,41 @@ static uint8_t msg_equal(const can_msg_t *a, const can_msg_t *b)
     return same;
 }
 
+/* Send one message, wait for it in FIFO 0, compare.
+ * Returns 1 = came back identical, 0 = any failure. */
+static uint8_t loopback_one(const can_msg_t *tx)
+{
+    uint8_t   result = 0U;
+    uint8_t   got    = 0U;
+    uint32_t  tries  = 0U;
+    can_msg_t rx;
+
+    if (can1_send(tx) == 1U)
+    {
+        g_sent++;
+
+        /* wait (with a limit) until the message is in FIFO 0 */
+        while ((got == 0U) && (tries < CAN_RX_TIMEOUT))
+        {
+            got = can1_receive(&rx);
+            tries++;
+        }
+
+        if ((got == 1U) && (msg_equal(tx, &rx) == 1U))
+        {
+            result = 1U;
+        }
+    }
+
+    return result;
+}
+
 int main(void)
 {
     uint8_t   setup_ok = 0U;
-    uint8_t   got      = 0U;
-    uint32_t  tries    = 0U;
-    can_msg_t rx;
-    can_msg_t extra;
-
-    /* Test message: ID 0x100, 8 easy-to-recognise bytes */
-    can_msg_t tx = { 0x100U, 8U, {0xDEU, 0xADU, 0xBEU, 0xEFU, 0x01U, 0x02U, 0x03U, 0x04U} };
+    uint32_t  i;
+    uint8_t   k;
+    can_msg_t tx;
 
     /* 1. LEDs + button */
     board_init();
@@ -65,39 +94,40 @@ int main(void)
 
     if (setup_ok == 0U)
     {
-        board_led_on(LED_RED);                      /* setup failed */
+        board_led_on(LED_RED);              /* setup failed */
     }
     else
     {
-        board_led_on(LED_ORANGE);                   /* setup OK     */
+        board_led_on(LED_ORANGE);           /* setup OK     */
 
-        /* 3. Send */
-        if (can1_send(&tx) == 0U)
+        /* 3. The test: a different message every time */
+        for (i = 0U; i < CAN_TEST_FRAMES; i++)
         {
-            board_led_on(LED_RED);                  /* send failed  */
-        }
-        else
-        {
-            board_led_on(LED_GREEN);                /* sent OK      */
-
-            /* 4. Wait (with a limit) until the message is in FIFO 0 */
-            while ((got == 0U) && (tries < CAN_RX_TIMEOUT))
+            tx.id  = (uint16_t)(i & 0x7FFU);        /* ID = i           */
+            tx.len = (uint8_t)(i % 9U);             /* length 0..8      */
+            for (k = 0U; k < 8U; k++)
             {
-                got = can1_receive(&rx);
-                tries++;
+                tx.data[k] = (uint8_t)(i + k);      /* changing bytes   */
             }
 
-            /* 5. Received + identical + FIFO now empty? */
-            if ((got == 1U) &&
-                (msg_equal(&tx, &rx) == 1U) &&
-                (can1_receive(&extra) == 0U))
+            if (loopback_one(&tx) == 1U)
             {
-                board_led_on(LED_BLUE);             /* loop closed! */
+                g_ok++;
             }
             else
             {
-                board_led_on(LED_RED);              /* receive problem */
+                g_errors++;
             }
+        }
+
+        /* 4. Result */
+        if ((g_ok == CAN_TEST_FRAMES) && (g_errors == 0U))
+        {
+            board_led_on(LED_GREEN);        /* 1000 / 1000 */
+        }
+        else
+        {
+            board_led_on(LED_RED);          /* at least one error */
         }
     }
 

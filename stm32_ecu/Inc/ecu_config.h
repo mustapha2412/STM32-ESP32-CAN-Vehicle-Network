@@ -24,4 +24,7 @@
 /* 1 = silent loopback (talks to itself, no transceiver needed) */
 #define CAN_SILENT_LOOPBACK  1U
 
+/* ---- Tests ---- */
+#define CAN_TEST_FRAMES    1000UL     /* messages in the loopback test */
+
 #endif /* ECU_CONFIG_H */
