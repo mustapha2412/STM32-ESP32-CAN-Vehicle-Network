@@ -17,4 +17,8 @@ uint8_t can1_enter_init(void);
  * Returns 1 if BTR reads back the expected value, 0 otherwise. */
 uint8_t can1_set_bit_timing(void);
 
+/* Filter bank 0: accept every message, store it in FIFO 0.
+ * Returns 1 if the filter settings read back correctly, 0 otherwise. */
+uint8_t can1_filter_accept_all(void);
+
 #endif /* CAN_H */
