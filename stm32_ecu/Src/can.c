@@ -94,3 +94,25 @@ uint8_t can1_filter_accept_all(void)
 
     return ok;
 }
+
+uint8_t can1_start(void)
+{
+    uint32_t timeout = CAN_INIT_TIMEOUT;
+    uint8_t  result  = 1U;
+
+    /* 1. Ask: leave setup mode (INRQ = 0) */
+    CAN1->MCR &= ~(1U << 0);
+
+    /* 2. Wait for the answer: INAK = 0 (setup mode left).
+     *    The controller first waits for a quiet bus (11 recessive bits). */
+    while (((CAN1->MSR & (1U << 0)) != 0U) && (result == 1U))
+    {
+        timeout--;
+        if (timeout == 0U)
+        {
+            result = 0U;        /* still in setup mode -> give up */
+        }
+    }
+
+    return result;
+}

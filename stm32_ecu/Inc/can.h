@@ -21,4 +21,8 @@ uint8_t can1_set_bit_timing(void);
  * Returns 1 if the filter settings read back correctly, 0 otherwise. */
 uint8_t can1_filter_accept_all(void);
 
+/* Leave init mode: the controller starts sending/receiving.
+ * Returns 1 = OK (INAK = 0), 0 = timeout. */
+uint8_t can1_start(void);
+
 #endif /* CAN_H */
