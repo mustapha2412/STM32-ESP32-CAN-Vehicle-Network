@@ -210,3 +210,46 @@ uint8_t can1_send(const can_msg_t *msg)
 
     return result;
 }
+
+uint8_t can1_receive(can_msg_t *msg)
+{
+    uint8_t  result = 0U;
+    uint32_t rir;
+    uint32_t rdtr;
+    uint32_t rdlr;
+    uint32_t rdhr;
+    uint8_t  i;
+
+    /* 1. Anything waiting? FMP0 = RF0R bits 1:0 = number of messages */
+    if ((CAN1->RF0R & 3U) != 0U)
+    {
+        /* 2. Read the first (oldest) message: all 4 registers FIRST */
+        rir  = CAN1->sFIFOMailBox[0].RIR;     /* ID                */
+        rdtr = CAN1->sFIFOMailBox[0].RDTR;    /* length (DLC), FMI */
+        rdlr = CAN1->sFIFOMailBox[0].RDLR;    /* bytes 0..3        */
+        rdhr = CAN1->sFIFOMailBox[0].RDHR;    /* bytes 4..7        */
+
+        /* 3. "Next!": RFOM0 = 1 (RF0R bit 5) releases this message.
+         *    Use '=' : FULL0/FOVR0 are cleared by writing 1, so '|='
+         *    could clear them by accident. */
+        CAN1->RF0R = (1U << 5);
+
+        /* 4. Unpack. Standard ID only (IDE = 0) for now. */
+        msg->id  = (uint16_t)((rir >> 21) & 0x7FFU);   /* ID: bits 31:21 */
+        msg->len = (uint8_t)(rdtr & 0xFU);             /* DLC: bits 3:0  */
+        if (msg->len > 8U)
+        {
+            msg->len = 8U;                              /* DLC 9..15 = 8 bytes */
+        }
+
+        for (i = 0U; i < 4U; i++)
+        {
+            msg->data[i]      = (uint8_t)((rdlr >> (8U * i)) & 0xFFU);   /* bytes 0..3 */
+            msg->data[i + 4U] = (uint8_t)((rdhr >> (8U * i)) & 0xFFU);   /* bytes 4..7 */
+        }
+
+        result = 1U;
+    }
+
+    return result;
+}

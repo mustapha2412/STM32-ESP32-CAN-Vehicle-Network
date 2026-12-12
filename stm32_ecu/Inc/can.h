@@ -16,7 +16,7 @@ typedef struct
     uint8_t  data[8];   /* the data bytes               */
 } can_msg_t;
 
-/* Power CAN1, wake it up and put it in initialization (setup) mode.
+/* Power CAN1, connect its pins, wake it up, enter init (setup) mode.
  * Returns 1 = OK, 0 = no answer (timeout). */
 uint8_t can1_enter_init(void);
 
@@ -36,5 +36,9 @@ uint8_t can1_start(void);
 /* Send one message with TX mailbox 0 and wait until it is sent.
  * Returns 1 = sent OK, 0 = bad message, mailbox busy, timeout or error. */
 uint8_t can1_send(const can_msg_t *msg);
+
+/* Read the oldest message from FIFO 0 (does not wait).
+ * Returns 1 = a message was copied into *msg, 0 = FIFO 0 is empty. */
+uint8_t can1_receive(can_msg_t *msg);
 
 #endif /* CAN_H */
