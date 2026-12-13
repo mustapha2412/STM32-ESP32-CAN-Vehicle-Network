@@ -24,6 +24,12 @@
 /* 1 = silent loopback (talks to itself, no transceiver needed) */
 #define CAN_SILENT_LOOPBACK  1U
 
+/* ---- ADC ---- */
+#define ADC_PEDAL_CHANNEL  1U         /* PA1 = ADC1 channel 1 (must be 0..9 for SMPR2) */
+#define ADC_SAMPLE_84CYC   4U         /* SMPx code 100 = 84 cycles = 10.5 us at 8 MHz  */
+#define ADC_STAB_LOOPS     1000UL     /* wait after ADON (tSTAB = 3 us, DS8626)        */
+#define ADC_TIMEOUT        10000UL    /* loop count to wait for end of conversion      */
+
 /* ---- Tests ---- */
 #define CAN_TEST_FRAMES    1000UL     /* messages in the loopback test */
 
