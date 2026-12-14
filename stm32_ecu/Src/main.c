@@ -1,16 +1,17 @@
 /* ============================================================
  * main.c  —  stm32_ecu (Vehicle ECU of the CAN network)
- * C4.1: read the pedal potentiometer (PA1) with ADC1.
- *   The 4 LEDs show the value as a bar graph.
- *   Live Expressions: g_pedal_raw (0..4095), g_adc_errors
+ * C4.2: pedal (PA1) + battery (PB0) read by ADC1 + DMA.
+ *   LED bar graph = pedal; hold the blue button = battery.
+ *   Live Expressions: g_pedal_raw, g_batt_raw, g_adc_overrun
  * ============================================================ */
 
 #include <stdint.h>
 #include "board.h"         /* LEDs and blue button */
-#include "adc.h"           /* ADC1 driver          */
+#include "adc.h"           /* ADC1 + DMA           */
 
-static volatile uint16_t g_pedal_raw  = 0U;   /* last pedal value (0..4095) */
-static volatile uint32_t g_adc_errors = 0U;   /* conversions that timed out */
+static volatile uint16_t g_pedal_raw   = 0U;   /* 0..4095               */
+static volatile uint16_t g_batt_raw    = 0U;   /* 0..4095               */
+static volatile uint8_t  g_adc_overrun = 0U;   /* 1 = a value was lost  */
 
 /* Bar graph: one LED per quarter of the range. */
 static void show_bar(uint16_t v)
@@ -23,23 +24,28 @@ static void show_bar(uint16_t v)
 
 int main(void)
 {
-    uint16_t raw = 0U;
-
-    /* 1. LEDs + button, ADC1 */
+    /* 1. LEDs + button, ADC1 + DMA (starts measuring in the background) */
     board_init();
     adc1_init();
 
-    /* 2. Read the pedal again and again */
+    /* 2. The CPU only READS the latest values */
     for (;;)
     {
-        if (adc1_read(&raw) == 1U)
+        g_pedal_raw = adc1_get_pedal();
+        g_batt_raw  = adc1_get_battery();
+
+        if (board_button_pressed() == 1U)
         {
-            g_pedal_raw = raw;
-            show_bar(raw);
+            show_bar(g_batt_raw);       /* button held: battery */
         }
         else
         {
-            g_adc_errors++;
+            show_bar(g_pedal_raw);      /* normal: pedal        */
+        }
+
+        if (adc1_overrun() == 1U)
+        {
+            g_adc_overrun = 1U;         /* should never happen  */
         }
     }
 }
