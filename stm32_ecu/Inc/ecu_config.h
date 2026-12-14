@@ -31,6 +31,14 @@
                                       /* (both must be 0..9: sample time in SMPR2) */
 #define ADC_SAMPLE_84CYC   4U         /* SMPx code 100 = 84 cycles = 10.5 us      */
 #define ADC_STAB_LOOPS     1000UL     /* wait after ADON (tSTAB = 3 us, DS8626)   */
+#define ADC_MAX            4095U      /* 12-bit full scale                        */
+
+/* ---- Motor PWM: TIM4 channel 2 on PB7 (AF2) ----
+ * f = 16 MHz / (PSC + 1) / (ARR + 1) = 16 MHz / 1 / 800 = 20 kHz
+ * duty = CCR2 / 800                                              */
+#define MOTOR_PWM_PSC      0U
+#define MOTOR_PWM_ARR      799U
+#define MOTOR_PWM_STEPS    (MOTOR_PWM_ARR + 1U)   /* 800 = 100 % */
 
 /* ---- Tests ---- */
 #define CAN_TEST_FRAMES    1000UL     /* messages in the loopback test */
