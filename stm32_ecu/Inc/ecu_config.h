@@ -40,6 +40,11 @@
 #define MOTOR_PWM_ARR      799U
 #define MOTOR_PWM_STEPS    (MOTOR_PWM_ARR + 1U)   /* 800 = 100 % */
 
+/* ---- Motor driver TB6612FNG: control pins on GPIOE ---- */
+#define MOTOR_AIN1_PIN     7U         /* PE7  -> AIN1 (direction)         */
+#define MOTOR_AIN2_PIN     8U         /* PE8  -> AIN2 (direction)         */
+#define MOTOR_STBY_PIN     10U        /* PE10 -> STBY (0 = driver off)    */
+
 /* ---- Tests ---- */
 #define CAN_TEST_FRAMES    1000UL     /* messages in the loopback test */
 
